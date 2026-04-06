@@ -1,0 +1,276 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ═══════════════════════════════════════════════════════════
+// TENANT — One record per Shopify store (multi-tenant core)
+// ═══════════════════════════════════════════════════════════
+model Tenant {
+  id                   String  @id @default(uuid())
+  shopDomain           String  @unique  // e.g. mystore.myshopify.com
+  shopifyAccessToken   String
+  shopifyWebhookSecret String
+
+  // WhatsApp Cloud API credentials (per tenant)
+  waPhoneNumberId      String?
+  waBusinessAccountId  String?
+  waBearerToken        String?  // Encrypted in production
+  waVerifyToken        String?
+
+  // Feature flags
+  orderConfirmEnabled     Boolean @default(true)
+  fulfillmentNotifEnabled Boolean @default(true)
+  inventoryAlertEnabled   Boolean @default(false)
+  discountAutoEnabled     Boolean @default(false)
+  customerTaggingEnabled  Boolean @default(true)
+
+  // Reminder settings
+  reminderEnabled     Boolean @default(true)
+  reminderDelayHours  Int     @default(2)   // First reminder after 2h
+  reminderMaxCount    Int     @default(3)   // Max 3 reminders per order
+
+  // Billing
+  planId       String  @default("free")    // free | starter | pro | enterprise
+  billingCycleStart DateTime?
+  isActive     Boolean @default(true)
+
+  // Shop info (synced from Shopify)
+  shopName     String?
+  shopEmail    String?
+  shopCurrency String  @default("USD")
+  shopTimezone String  @default("UTC")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  orders           Order[]
+  messageTemplates MessageTemplate[]
+  messageLogs      MessageLog[]
+  inventoryAlerts  InventoryAlert[]
+  webhookRegistry  WebhookRegistry[]
+
+  @@map("tenants")
+}
+
+// ═══════════════════════════════════════════════════════════
+// ORDER
+// ═══════════════════════════════════════════════════════════
+model Order {
+  id     String @id @default(uuid())
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId String
+
+  // Shopify identifiers
+  shopifyOrderId     String
+  shopifyOrderNumber String
+
+  // Customer info
+  customerName  String
+  customerPhone String
+  customerEmail String?
+
+  // Order details
+  totalPrice       Decimal  @db.Decimal(10, 2)
+  currency         String   @default("USD")
+  lineItemsSummary Json     // [{title, qty, price, variantId, productId}]
+  shippingAddress  Json?    // Full address object
+  noteFromCustomer String?
+
+  // Confirmation flow
+  status             OrderStatus @default(PENDING)
+  confirmationSentAt DateTime?
+  confirmedAt        DateTime?
+  rejectedAt         DateTime?
+  rejectionReason    String?
+
+  // Reminder tracking
+  reminderCount  Int       @default(0)
+  lastReminderAt DateTime?
+  nextReminderAt DateTime?
+
+  // Fulfillment from Shopify
+  shopifyFulfillmentStatus String?
+  shopifyFinancialStatus   String?
+  shopifyTags              String?
+  fulfilledAt              DateTime?
+  dispatchedAt             DateTime?
+  deliveredAt              DateTime?
+
+  // Discount (if auto-generated)
+  discountCode   String?
+  discountAmount Decimal? @db.Decimal(10, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messageLogs MessageLog[]
+
+  @@unique([tenantId, shopifyOrderId])
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+  @@index([customerPhone])
+  @@map("orders")
+}
+
+enum OrderStatus {
+  PENDING              // Created, no WA message sent yet
+  CONFIRMATION_SENT    // WA message sent, awaiting reply
+  CONFIRMED            // Customer replied YES
+  REJECTED             // Customer replied NO
+  REMINDER_SENT        // Reminder sent (no response yet)
+  FULFILLMENT_SENT     // Fulfillment notification sent
+  DISPATCHED           // Dispatch notification sent
+  DELIVERED            // Delivery confirmation sent
+  CANCELLED            // Cancelled on Shopify
+  EXPIRED              // No response after all reminders
+}
+
+// ═══════════════════════════════════════════════════════════
+// MESSAGE LOG — Every WA message sent or received
+// ═══════════════════════════════════════════════════════════
+model MessageLog {
+  id       String @id @default(uuid())
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId String
+  order    Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  orderId  String?
+
+  // Message details
+  direction    MessageDirection @default(OUTBOUND)
+  messageType  MessageType
+  toPhone      String
+  fromPhone    String?
+  templateName String?
+  bodyText     String           @db.Text
+  rawPayload   Json?            // Full WA API payload for debugging
+
+  // Status tracking
+  status      MessageStatus @default(QUEUED)
+  waMessageId String?       // WhatsApp message ID
+  failReason  String?
+  retryCount  Int           @default(0)
+
+  // Timestamps from WA webhooks
+  sentAt      DateTime?
+  deliveredAt DateTime?
+  readAt      DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, messageType])
+  @@index([waMessageId])
+  @@map("message_logs")
+}
+
+enum MessageDirection {
+  OUTBOUND  // We sent to customer
+  INBOUND   // Customer replied to us
+}
+
+enum MessageType {
+  ORDER_CONFIRMATION
+  ORDER_REMINDER
+  ORDER_CONFIRMED_ACK
+  ORDER_REJECTED_ACK
+  ORDER_EXPIRED_NOTIF
+  FULFILLMENT_NOTIFICATION
+  DISPATCH_NOTIFICATION
+  DELIVERY_NOTIFICATION
+  INVENTORY_ALERT
+  DISCOUNT_COUPON
+  CUSTOM
+}
+
+enum MessageStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+// ═══════════════════════════════════════════════════════════
+// MESSAGE TEMPLATE — Customizable WA templates per tenant
+// ═══════════════════════════════════════════════════════════
+model MessageTemplate {
+  id       String @id @default(uuid())
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId String
+
+  // Meta approved template
+  name         String      // Must match approved template name in Meta
+  type         MessageType
+  language     String      @default("en")
+
+  // Template body with {{variable}} placeholders
+  bodyText     String @db.Text
+
+  // Variable mapping — which order fields map to which variables
+  // e.g. {"1": "customerName", "2": "orderNumber", "3": "totalPrice"}
+  variableMap  Json?
+
+  isActive     Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, type, language])
+  @@map("message_templates")
+}
+
+// ═══════════════════════════════════════════════════════════
+// INVENTORY ALERT
+// ═══════════════════════════════════════════════════════════
+model InventoryAlert {
+  id       String @id @default(uuid())
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId String
+
+  shopifyProductId  String
+  shopifyVariantId  String
+  productTitle      String
+  variantTitle      String?
+  sku               String?
+
+  // Alert config
+  threshold         Int     // Notify when stock <= this number
+  currentStock      Int
+
+  // Notification tracking
+  alertPhone        String   // Phone to alert (business owner, not customer)
+  lastAlertAt       DateTime?
+  isActive          Boolean  @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, shopifyVariantId])
+  @@map("inventory_alerts")
+}
+
+// ═══════════════════════════════════════════════════════════
+// WEBHOOK REGISTRY — Track registered Shopify webhooks
+// ═══════════════════════════════════════════════════════════
+model WebhookRegistry {
+  id       String @id @default(uuid())
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenantId String
+
+  shopifyWebhookId String
+  topic            String   // e.g. orders/create
+  address          String   // Our endpoint URL
+
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, topic])
+  @@map("webhook_registry")
+}

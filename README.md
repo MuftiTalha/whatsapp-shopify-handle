@@ -1,138 +1,98 @@
-# whatsapp-shopify-handle
+# 🛍️ Shopify WhatsApp Order Automation App
 
-A powerful, scalable SaaS platform to automate customer communication and order management using WhatsApp.
+A production-ready Shopify Public App that automates customer communication via WhatsApp Cloud API.
 
----
+## ✨ Features
+- ✅ WhatsApp order confirmation (YES/NO buttons)
+- 📦 Fulfillment & dispatch notifications
+- 🔔 Inventory low-stock alerts
+- 🏷️ Automatic customer tagging
+- 🎟️ Discount coupon generation
+- 📊 Analytics dashboard
+- 🏢 Multi-tenant (one app, many stores)
 
-##  Overview
+## 🧱 Tech Stack
+| Layer | Technology |
+|-------|-----------|
+| Backend | NestJS + Node.js |
+| Frontend | Next.js + Shopify Polaris |
+| Database | PostgreSQL + Prisma ORM |
+| Queue | Redis + BullMQ |
+| Messaging | WhatsApp Cloud API |
 
-This project is designed to help businesses automate their order confirmation and customer communication process via WhatsApp.
+## 🚀 Quick Start
 
-Whenever an order is created or updated, the system automatically sends a WhatsApp message to the customer. Customers can reply with **YES / NO**, and the system updates the order status accordingly.
+### 1. Clone & Install
+```bash
+git clone https://github.com/YOUR_USERNAME/shopify-whatsapp-app.git
+cd shopify-whatsapp-app
+npm install
+```
 
-Perfect for:
--  Ecommerce stores
--  Restaurants
--  Clinics
--  Salons
--  Logistics & delivery services
--  Local shops & wholesalers
+### 2. Environment Setup
+```bash
+cp .env.example .env
+# Fill in your values in .env
+```
 
----
+### 3. Start Databases
+```bash
+npm run docker:up
+# With dev UI tools (pgAdmin + Redis Commander):
+docker-compose --profile dev up -d
+```
 
-##  Key Features
+### 4. Run Migrations & Seed
+```bash
+npm run db:migrate
+npm run db:generate
+npm run db:seed
+```
 
--  Multi-tenant SaaS (multiple businesses)
--  WhatsApp automated messaging
--  YES / NO order confirmation system
--  Order lifecycle management
--  Auto reminders for pending confirmations
--  Custom message templates
--  Real-time logs & analytics
--  Role-based access (Admin / Staff)
--  Webhook-based automation
--  Scalable architecture
+### 5. Start Development
+```bash
+npm run dev
+```
 
----
+- Backend: http://localhost:3001
+- Frontend: http://localhost:3000
+- API Docs: http://localhost:3001/docs
+- pgAdmin: http://localhost:5050
+- Redis UI: http://localhost:8081
 
-##  Tech Stack
+## 📁 Project Structure
+```
+shopify-whatsapp-app/
+├── apps/
+│   ├── backend/        # NestJS API
+│   └── frontend/       # Next.js + Polaris
+├── prisma/             # Database schema
+├── scripts/            # DB init scripts
+├── docker-compose.yml
+└── .env.example
+```
 
-**Frontend:**
-- Next.js / React
-- Tailwind CSS
+## 🔑 Required Credentials
 
-**Backend:**
-- Node.js (Express / NestJS)
+### Shopify
+1. Create app at https://partners.shopify.com
+2. Set redirect URL to `https://YOUR_DOMAIN/auth/callback`
+3. Copy Client ID & Secret to `.env`
 
-**Database:**
-- PostgreSQL + Prisma ORM
+### WhatsApp Cloud API
+1. Create app at https://developers.facebook.com
+2. Add WhatsApp product
+3. Get Phone Number ID & Bearer Token
+4. Set webhook URL to `https://YOUR_DOMAIN/whatsapp/webhook`
 
-**Queue System:**
-- Redis + BullMQ
-
-**Integration:**
-- WhatsApp Business Cloud API
-
-**Deployment:**
-- Vercel / Railway / AWS
-
----
-
-##  How It Works
-
-1. Order is created in system
-2. WhatsApp message is sent to customer
-3. Customer replies:
-   - YES → Order Confirmed ✅
-   - NO → Order Rejected ❌
-4. System updates order status automatically
-5. Reminder sent if no response
-6. Order moves to fulfillment → dispatch → delivery
-
----
-
-## API Endpoints (Sample)
-
-
----
-
-## Future Features
-
--  AI-based auto replies
--  Multi-language support
--  Advanced analytics
--  Plugin system for industries
--  Subscription billing system
-
----
-
-##  MVP Roadmap
-
-- Week 1 → Backend + Database setup
-- Week 2 → WhatsApp integration
-- Week 3 → Frontend dashboard
-- Week 4 → Testing & deployment
-
----
-
-##  Security
-
-- JWT Authentication
-- Role-based access control
-- Webhook verification
-- Data isolation for multi-tenant system
-
----
-
-##  Monetization Idea
-
-- Starter Plan
-- Pro Plan
-- Agency Plan
-
----
-
-##  Deployment
-
-- Frontend → Vercel
-- Backend → Railway / AWS
-- Database → PostgreSQL (Cloud)
-- Redis → Upstash / AWS
-
----
-
-##  Contribution
-
-Pull requests are welcome. For major changes, please open an issue first.
-
----
-
-##  License
-
-MIT License
-
----
-
-## Support
-
-If you like this project, give it a ⭐ on GitHub and share it with others!
+## 📖 Development Phases
+- [x] Phase 1: Monorepo + Database + Docker
+- [ ] Phase 2: Shopify OAuth
+- [ ] Phase 3: Webhook Handlers
+- [ ] Phase 4: WhatsApp Integration
+- [ ] Phase 5: YES/NO Reply Handler
+- [ ] Phase 6: Queue & Reminders
+- [ ] Phase 7: Next.js Dashboard
+- [ ] Phase 8: Fulfillment & Inventory
+- [ ] Phase 9: Billing
+- [ ] Phase 10: App Store Submission
